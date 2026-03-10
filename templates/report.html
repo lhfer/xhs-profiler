@@ -1,0 +1,1265 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>小红书用户分析报告 - {{ profile.nickname | default('未知用户') }}</title>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
+<style>
+  :root {
+    --primary: #FF2442;
+    --primary-light: #ff6b81;
+    --primary-bg: #fff5f7;
+    --bg: #f8f9fa;
+    --card-bg: #ffffff;
+    --text: #1a1a1a;
+    --text-secondary: #6b7280;
+    --border: #e5e7eb;
+    --shadow: 0 2px 12px rgba(0,0,0,0.06);
+    --shadow-hover: 0 4px 20px rgba(0,0,0,0.1);
+    --radius: 12px;
+    --confidence-high: #22c55e;
+    --confidence-medium: #eab308;
+    --confidence-low: #9ca3af;
+    --positive: #22c55e;
+    --neutral: #eab308;
+    --negative: #ef4444;
+  }
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    line-height: 1.6;
+    min-height: 100vh;
+  }
+
+  .header {
+    background: linear-gradient(135deg, var(--primary) 0%, #d91a38 100%);
+    color: #fff;
+    padding: 40px 24px 24px;
+    text-align: center;
+    position: relative;
+    overflow: hidden;
+  }
+  .header::before {
+    content: '';
+    position: absolute;
+    top: -50%;
+    left: -50%;
+    width: 200%;
+    height: 200%;
+    background: radial-gradient(ellipse at center, rgba(255,255,255,0.08) 0%, transparent 70%);
+    pointer-events: none;
+  }
+  .header h1 { font-size: 28px; font-weight: 700; margin-bottom: 6px; position: relative; }
+  .header .subtitle { opacity: 0.85; font-size: 14px; position: relative; }
+  .header .avatar-section {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 16px;
+    margin-top: 20px;
+    position: relative;
+  }
+  .header .avatar {
+    width: 64px; height: 64px;
+    border-radius: 50%;
+    border: 3px solid rgba(255,255,255,0.6);
+    object-fit: cover;
+    background: rgba(255,255,255,0.2);
+    display: flex; align-items: center; justify-content: center;
+    font-size: 28px;
+  }
+  .header .user-info { text-align: left; }
+  .header .user-info .nickname { font-size: 22px; font-weight: 600; }
+  .header .user-info .red-id { font-size: 13px; opacity: 0.8; }
+
+  .container { max-width: 960px; margin: 0 auto; padding: 0 16px 40px; }
+
+  /* Tabs */
+  .tab-nav {
+    display: flex;
+    overflow-x: auto;
+    scrollbar-width: none;
+    -ms-overflow-style: none;
+    background: var(--card-bg);
+    border-radius: var(--radius);
+    margin: -20px 16px 24px;
+    position: relative;
+    z-index: 10;
+    box-shadow: var(--shadow);
+    padding: 4px;
+  }
+  .tab-nav::-webkit-scrollbar { display: none; }
+  .tab-btn {
+    flex: none;
+    padding: 12px 16px;
+    border: none;
+    background: transparent;
+    cursor: pointer;
+    font-size: 13px;
+    font-weight: 500;
+    color: var(--text-secondary);
+    white-space: nowrap;
+    border-radius: 8px;
+    transition: all 0.2s;
+  }
+  .tab-btn:hover { color: var(--primary); background: var(--primary-bg); }
+  .tab-btn.active {
+    color: #fff;
+    background: var(--primary);
+    font-weight: 600;
+  }
+  .tab-content { display: none; }
+  .tab-content.active { display: block; }
+
+  /* Cards */
+  .card {
+    background: var(--card-bg);
+    border-radius: var(--radius);
+    padding: 24px;
+    margin-bottom: 20px;
+    box-shadow: var(--shadow);
+    transition: box-shadow 0.2s;
+  }
+  .card:hover { box-shadow: var(--shadow-hover); }
+  .card-title {
+    font-size: 18px;
+    font-weight: 600;
+    margin-bottom: 16px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .card-title .icon { font-size: 20px; }
+
+  /* Stats Grid */
+  .stats-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+    gap: 12px;
+  }
+  .stat-item {
+    background: var(--primary-bg);
+    border-radius: 10px;
+    padding: 16px;
+    text-align: center;
+  }
+  .stat-item .value {
+    font-size: 24px;
+    font-weight: 700;
+    color: var(--primary);
+  }
+  .stat-item .label {
+    font-size: 12px;
+    color: var(--text-secondary);
+    margin-top: 4px;
+  }
+
+  /* Tags */
+  .tag-cloud { display: flex; flex-wrap: wrap; gap: 8px; }
+  .tag {
+    display: inline-block;
+    padding: 6px 14px;
+    border-radius: 20px;
+    font-size: 13px;
+    font-weight: 500;
+    background: var(--primary-bg);
+    color: var(--primary);
+    border: 1px solid rgba(255,36,66,0.15);
+  }
+
+  /* Dimension Cards */
+  .dim-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+    gap: 16px;
+  }
+  .dim-card {
+    background: var(--card-bg);
+    border-radius: var(--radius);
+    padding: 20px;
+    box-shadow: var(--shadow);
+    border-left: 4px solid var(--primary);
+  }
+  .dim-card .dim-name {
+    font-size: 16px;
+    font-weight: 600;
+    margin-bottom: 8px;
+  }
+  .dim-card .dim-conclusion {
+    font-size: 14px;
+    color: var(--text);
+    margin-bottom: 10px;
+    line-height: 1.7;
+  }
+  .dim-card .dim-evidence {
+    font-size: 12px;
+    color: var(--text-secondary);
+    margin-bottom: 10px;
+    padding: 8px 12px;
+    background: var(--bg);
+    border-radius: 8px;
+  }
+
+  /* Badges */
+  .badge {
+    display: inline-block;
+    padding: 2px 10px;
+    border-radius: 12px;
+    font-size: 11px;
+    font-weight: 600;
+    text-transform: uppercase;
+  }
+  .badge-high { background: #dcfce7; color: var(--confidence-high); }
+  .badge-medium { background: #fef9c3; color: #a16207; }
+  .badge-low { background: #f3f4f6; color: var(--confidence-low); }
+
+  /* Chart Container */
+  .chart-container {
+    position: relative;
+    max-width: 420px;
+    margin: 0 auto;
+    padding: 16px 0;
+  }
+  .chart-container-wide {
+    position: relative;
+    max-width: 600px;
+    margin: 0 auto;
+    padding: 16px 0;
+  }
+
+  /* Theory Cards */
+  .theory-card {
+    background: var(--card-bg);
+    border-radius: var(--radius);
+    padding: 20px;
+    margin-bottom: 16px;
+    box-shadow: var(--shadow);
+    border-top: 3px solid var(--primary);
+  }
+  .theory-card .theory-name {
+    font-size: 15px;
+    font-weight: 600;
+    color: var(--primary);
+    margin-bottom: 4px;
+  }
+  .theory-card .theory-desc {
+    font-size: 13px;
+    color: var(--text-secondary);
+    margin-bottom: 10px;
+  }
+  .theory-card .theory-content {
+    font-size: 14px;
+    color: var(--text);
+    line-height: 1.7;
+  }
+
+  /* Match Test */
+  .match-section {
+    background: linear-gradient(135deg, var(--primary-bg) 0%, #fff 100%);
+    border-radius: var(--radius);
+    padding: 24px;
+    margin-top: 20px;
+    border: 2px solid rgba(255,36,66,0.12);
+  }
+  .match-section h3 {
+    font-size: 18px;
+    font-weight: 600;
+    margin-bottom: 20px;
+    color: var(--primary);
+  }
+  .slider-group { margin-bottom: 16px; }
+  .slider-group label {
+    display: flex;
+    justify-content: space-between;
+    font-size: 14px;
+    font-weight: 500;
+    margin-bottom: 6px;
+  }
+  .slider-group label span.slider-val { color: var(--primary); font-weight: 600; }
+  .slider-group input[type="range"] {
+    width: 100%;
+    -webkit-appearance: none;
+    appearance: none;
+    height: 6px;
+    border-radius: 3px;
+    background: var(--border);
+    outline: none;
+  }
+  .slider-group input[type="range"]::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    appearance: none;
+    width: 20px; height: 20px;
+    border-radius: 50%;
+    background: var(--primary);
+    cursor: pointer;
+    box-shadow: 0 2px 6px rgba(255,36,66,0.3);
+  }
+  .match-result {
+    text-align: center;
+    margin-top: 24px;
+    padding: 20px;
+    background: var(--card-bg);
+    border-radius: var(--radius);
+    box-shadow: var(--shadow);
+  }
+  .match-result .score {
+    font-size: 56px;
+    font-weight: 800;
+    color: var(--primary);
+    line-height: 1;
+  }
+  .match-result .score-label {
+    font-size: 14px;
+    color: var(--text-secondary);
+    margin-top: 8px;
+  }
+
+  /* Notes List */
+  .search-bar {
+    display: flex;
+    gap: 12px;
+    margin-bottom: 20px;
+    flex-wrap: wrap;
+  }
+  .search-input {
+    flex: 1;
+    min-width: 200px;
+    padding: 10px 16px;
+    border: 2px solid var(--border);
+    border-radius: 10px;
+    font-size: 14px;
+    outline: none;
+    transition: border-color 0.2s;
+  }
+  .search-input:focus { border-color: var(--primary); }
+  .filter-btns { display: flex; gap: 8px; flex-wrap: wrap; }
+  .filter-btn {
+    padding: 8px 16px;
+    border: 1px solid var(--border);
+    border-radius: 20px;
+    background: var(--card-bg);
+    cursor: pointer;
+    font-size: 13px;
+    transition: all 0.2s;
+  }
+  .filter-btn:hover, .filter-btn.active {
+    background: var(--primary);
+    color: #fff;
+    border-color: var(--primary);
+  }
+  .note-item {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 14px 16px;
+    background: var(--card-bg);
+    border-radius: 10px;
+    margin-bottom: 8px;
+    box-shadow: 0 1px 4px rgba(0,0,0,0.04);
+    transition: box-shadow 0.2s;
+  }
+  .note-item:hover { box-shadow: var(--shadow-hover); }
+  .note-title { font-size: 14px; font-weight: 500; flex: 1; margin-right: 12px; }
+  .note-likes {
+    font-size: 13px;
+    color: var(--primary);
+    font-weight: 600;
+    white-space: nowrap;
+  }
+  .note-type {
+    font-size: 11px;
+    padding: 2px 8px;
+    border-radius: 10px;
+    background: var(--primary-bg);
+    color: var(--primary);
+    margin-right: 10px;
+    white-space: nowrap;
+  }
+
+  /* Strategy Section */
+  .two-col {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 16px;
+  }
+  @media (max-width: 640px) {
+    .two-col { grid-template-columns: 1fr; }
+  }
+  .do-list, .dont-list {
+    border-radius: var(--radius);
+    padding: 20px;
+  }
+  .do-list { background: #f0fdf4; border: 1px solid #bbf7d0; }
+  .dont-list { background: #fef2f2; border: 1px solid #fecaca; }
+  .do-list h4 { color: var(--positive); margin-bottom: 12px; }
+  .dont-list h4 { color: var(--negative); margin-bottom: 12px; }
+  .do-list li, .dont-list li {
+    font-size: 14px;
+    margin-bottom: 8px;
+    line-height: 1.6;
+  }
+
+  /* Timeline */
+  .timeline { position: relative; padding-left: 30px; }
+  .timeline::before {
+    content: '';
+    position: absolute;
+    left: 10px;
+    top: 0;
+    bottom: 0;
+    width: 3px;
+    background: linear-gradient(to bottom, var(--primary), var(--primary-light));
+    border-radius: 2px;
+  }
+  .timeline-item {
+    position: relative;
+    margin-bottom: 24px;
+  }
+  .timeline-item::before {
+    content: '';
+    position: absolute;
+    left: -24px;
+    top: 6px;
+    width: 12px;
+    height: 12px;
+    border-radius: 50%;
+    background: var(--primary);
+    border: 3px solid #fff;
+    box-shadow: 0 0 0 2px var(--primary);
+  }
+  .timeline-item .phase-name {
+    font-size: 16px;
+    font-weight: 600;
+    margin-bottom: 4px;
+  }
+  .timeline-item .phase-duration {
+    font-size: 12px;
+    color: var(--text-secondary);
+    margin-bottom: 10px;
+  }
+  .timeline-item .phase-actions {
+    font-size: 14px;
+    margin-bottom: 10px;
+    line-height: 1.7;
+  }
+  .branch-cards { display: flex; gap: 10px; flex-wrap: wrap; }
+  .branch-card {
+    flex: 1;
+    min-width: 140px;
+    padding: 12px;
+    border-radius: 10px;
+    font-size: 13px;
+    line-height: 1.5;
+  }
+  .branch-positive { background: #f0fdf4; border: 1px solid #bbf7d0; color: #166534; }
+  .branch-neutral { background: #fefce8; border: 1px solid #fde68a; color: #854d0e; }
+  .branch-negative { background: #fef2f2; border: 1px solid #fecaca; color: #991b1b; }
+
+  /* Chat Templates */
+  .chat-template {
+    background: var(--card-bg);
+    border-radius: var(--radius);
+    padding: 20px;
+    margin-bottom: 16px;
+    box-shadow: var(--shadow);
+  }
+  .chat-template .target-note {
+    font-size: 12px;
+    color: var(--text-secondary);
+    margin-bottom: 6px;
+  }
+  .chat-template .chat-text {
+    font-size: 15px;
+    line-height: 1.7;
+    padding: 14px;
+    background: var(--primary-bg);
+    border-radius: 10px;
+    margin-bottom: 8px;
+    position: relative;
+  }
+  .chat-template .chat-strategy {
+    font-size: 12px;
+    color: var(--text-secondary);
+    font-style: italic;
+  }
+
+  .sub-tabs {
+    display: flex;
+    gap: 8px;
+    margin-bottom: 16px;
+  }
+  .sub-tab-btn {
+    padding: 8px 16px;
+    border: 1px solid var(--border);
+    border-radius: 20px;
+    background: var(--card-bg);
+    cursor: pointer;
+    font-size: 13px;
+    transition: all 0.2s;
+  }
+  .sub-tab-btn:hover, .sub-tab-btn.active {
+    background: var(--primary);
+    color: #fff;
+    border-color: var(--primary);
+  }
+  .sub-tab-content { display: none; }
+  .sub-tab-content.active { display: block; }
+
+  /* Methodology */
+  .method-section { margin-bottom: 20px; }
+  .method-section h4 {
+    font-size: 15px;
+    font-weight: 600;
+    margin-bottom: 10px;
+    padding-bottom: 6px;
+    border-bottom: 2px solid var(--primary-bg);
+  }
+  .method-section p, .method-section li {
+    font-size: 14px;
+    line-height: 1.7;
+    color: var(--text-secondary);
+  }
+  .method-section ul { padding-left: 20px; }
+  .method-section li { margin-bottom: 6px; }
+
+  .ethics-box {
+    background: linear-gradient(135deg, #fef9c3 0%, #fff 100%);
+    border: 1px solid #fde68a;
+    border-radius: var(--radius);
+    padding: 20px;
+    margin-top: 16px;
+  }
+  .ethics-box h4 { color: #92400e; margin-bottom: 10px; }
+  .ethics-box p { font-size: 14px; color: #78350f; line-height: 1.7; }
+
+  .model-info {
+    background: var(--bg);
+    border-radius: 10px;
+    padding: 16px;
+    font-size: 13px;
+    color: var(--text-secondary);
+    margin-top: 12px;
+  }
+
+  /* Footer */
+  .footer {
+    text-align: center;
+    padding: 24px;
+    font-size: 12px;
+    color: var(--text-secondary);
+    border-top: 1px solid var(--border);
+    margin-top: 32px;
+  }
+
+  /* Responsive */
+  @media (max-width: 640px) {
+    .header { padding: 28px 16px 16px; }
+    .header h1 { font-size: 22px; }
+    .tab-nav { margin: -16px 8px 16px; }
+    .tab-btn { padding: 10px 12px; font-size: 12px; }
+    .card { padding: 16px; }
+    .dim-grid { grid-template-columns: 1fr; }
+    .chart-container, .chart-container-wide { max-width: 100%; }
+    .stats-grid { grid-template-columns: repeat(2, 1fr); }
+  }
+
+  /* Print */
+  @media print {
+    .tab-nav { display: none; }
+    .tab-content { display: block !important; page-break-inside: avoid; }
+    .header { background: var(--primary) !important; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  }
+</style>
+</head>
+<body>
+
+<!-- Header -->
+<div class="header">
+  <h1>小红书用户分析报告</h1>
+  <p class="subtitle">基于公开数据的深度心理画像分析</p>
+  <div class="avatar-section">
+    <div class="avatar">
+      {% if profile.avatar %}
+        <img src="{{ profile.avatar }}" alt="头像" style="width:100%;height:100%;border-radius:50%;object-fit:cover;">
+      {% else %}
+        {{ profile.nickname[0] | default('?') }}
+      {% endif %}
+    </div>
+    <div class="user-info">
+      <div class="nickname">{{ profile.nickname | default('未知用户') }}</div>
+      <div class="red-id">{{ profile.red_id | default('') }}</div>
+    </div>
+  </div>
+</div>
+
+<!-- Tab Navigation -->
+<div class="container">
+  <div class="tab-nav">
+    <button class="tab-btn active" onclick="switchTab(0)">📊 总览</button>
+    <button class="tab-btn" onclick="switchTab(1)">🔍 深度画像</button>
+    <button class="tab-btn" onclick="switchTab(2)">💜 理想型画像</button>
+    <button class="tab-btn" onclick="switchTab(3)">📋 笔记一览</button>
+    {% if has_strategy %}
+    <button class="tab-btn" onclick="switchTab(4)">🎯 追求策略</button>
+    <button class="tab-btn" onclick="switchTab(5)">💬 话术锦囊</button>
+    {% endif %}
+    <button class="tab-btn" onclick="switchTab({{ 6 if has_strategy else 4 }})">ℹ️ 方法论</button>
+  </div>
+
+  <!-- ===================== Tab 0: 总览 ===================== -->
+  <div class="tab-content active" id="tab-0">
+    <!-- 一句话画像 -->
+    <div class="card">
+      <div class="card-title"><span class="icon">📊</span> 一句话画像</div>
+      <p style="font-size:16px; line-height:1.8; color:var(--text);">{{ analysis.summary | default('暂无画像摘要') }}</p>
+    </div>
+
+    <!-- 核心标签云 -->
+    <div class="card">
+      <div class="card-title"><span class="icon">🏷️</span> 核心标签</div>
+      <div class="tag-cloud">
+        {% for tag in analysis.tags | default([]) %}
+          <span class="tag">{{ tag }}</span>
+        {% endfor %}
+        {% if not analysis.tags %}
+          <span style="color:var(--text-secondary); font-size:14px;">暂无标签数据</span>
+        {% endif %}
+      </div>
+    </div>
+
+    <!-- 基础数据 -->
+    <div class="card">
+      <div class="card-title"><span class="icon">📈</span> 基础数据</div>
+      <div class="stats-grid">
+        <div class="stat-item">
+          <div class="value">{{ profile.fans | default(0) | string }}</div>
+          <div class="label">粉丝</div>
+        </div>
+        <div class="stat-item">
+          <div class="value">{{ profile.following | default(0) | string }}</div>
+          <div class="label">关注</div>
+        </div>
+        <div class="stat-item">
+          <div class="value">{{ profile.likes | default(0) | string }}</div>
+          <div class="label">获赞与收藏</div>
+        </div>
+        <div class="stat-item">
+          <div class="value">{{ notes | length }}</div>
+          <div class="label">笔记数</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 五维雷达图 -->
+    <div class="card">
+      <div class="card-title"><span class="icon">🕸️</span> 五维人格雷达</div>
+      <div class="chart-container">
+        <canvas id="radarOverview"></canvas>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===================== Tab 1: 深度画像 ===================== -->
+  <div class="tab-content" id="tab-1">
+    <div class="card">
+      <div class="card-title"><span class="icon">🔍</span> 多维度深度分析</div>
+    </div>
+
+    <div class="dim-grid">
+      {% for dim in analysis.dimensions.profile_dimensions | default([]) %}
+      <div class="dim-card">
+        <div class="dim-name">{{ dim.name | default('未知维度') }}</div>
+        <div class="dim-conclusion">{{ dim.conclusion | default('暂无结论') }}</div>
+        {% if dim.evidence %}
+        <div class="dim-evidence">
+          <strong>证据来源：</strong>{{ dim.evidence }}
+        </div>
+        {% endif %}
+        <span class="badge
+          {% if dim.confidence == '高' %}badge-high
+          {% elif dim.confidence == '中' %}badge-medium
+          {% else %}badge-low{% endif %}">
+          置信度：{{ dim.confidence | default('低') }}
+        </span>
+      </div>
+      {% endfor %}
+      {% if not analysis.dimensions.profile_dimensions %}
+      <div class="card" style="grid-column: 1/-1;">
+        <p style="color:var(--text-secondary); text-align:center;">暂无深度画像数据</p>
+      </div>
+      {% endif %}
+    </div>
+
+    <!-- Big Five 人格柱状图 -->
+    <div class="card" style="margin-top:20px;">
+      <div class="card-title"><span class="icon">📊</span> Big Five 人格分析</div>
+      <div class="chart-container-wide">
+        <canvas id="bigFiveChart"></canvas>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===================== Tab 2: 理想型画像 ===================== -->
+  <div class="tab-content" id="tab-2">
+    <!-- 心理学理论框架 -->
+    <div class="card">
+      <div class="card-title"><span class="icon">💜</span> 理想型分析 - 心理学理论框架</div>
+    </div>
+
+    {% set theories = analysis.dimensions.ideal_type.theories | default([
+      {'name': 'Byrne 相似-吸引理论', 'description': '相似性是吸引力的基础', 'content': '暂无分析数据'},
+      {'name': 'Watson 匹配假说', 'description': '人们倾向选择与自己匹配度相当的伴侣', 'content': '暂无分析数据'},
+      {'name': 'Aron 自我扩展模型', 'description': '理想伴侣能帮助自我成长与扩展', 'content': '暂无分析数据'},
+      {'name': 'Bowlby 依恋理论', 'description': '早期依恋模式影响伴侣选择', 'content': '暂无分析数据'},
+      {'name': 'Dweck 成长型思维', 'description': '认为关系可以通过努力成长', 'content': '暂无分析数据'}
+    ]) %}
+
+    {% for theory in theories %}
+    <div class="theory-card">
+      <div class="theory-name">{{ theory.name }}</div>
+      <div class="theory-desc">{{ theory.description }}</div>
+      <div class="theory-content">{{ theory.content }}</div>
+    </div>
+    {% endfor %}
+
+    <!-- 收藏行为分析 -->
+    <div class="card">
+      <div class="card-title"><span class="icon">📌</span> 收藏行为分析</div>
+      {% if favorites and favorites.categories %}
+      <div class="chart-container">
+        <canvas id="favoritesChart"></canvas>
+      </div>
+      {% else %}
+      <p style="color:var(--text-secondary); text-align:center; padding:20px;">收藏数据不可见或暂无收藏数据</p>
+      {% endif %}
+    </div>
+
+    <!-- 6维度分析 -->
+    <div class="card">
+      <div class="card-title"><span class="icon">🎯</span> 六维理想型画像</div>
+      <div class="dim-grid">
+        {% for dim_item in analysis.dimensions.ideal_type.six_dimensions | default([]) %}
+        <div class="dim-card">
+          <div class="dim-name">{{ dim_item.name }}</div>
+          <div class="dim-conclusion">{{ dim_item.analysis | default(dim_item.conclusion | default('')) }}</div>
+        </div>
+        {% endfor %}
+      </div>
+    </div>
+
+    <!-- 理想型雷达图 -->
+    <div class="card">
+      <div class="card-title"><span class="icon">🕸️</span> 理想型雷达图</div>
+      <div class="chart-container">
+        <canvas id="idealRadar"></canvas>
+      </div>
+    </div>
+
+    <!-- 匹配度自测 -->
+    <div class="match-section">
+      <h3>💕 匹配度自测</h3>
+      <p style="font-size:13px; color:var(--text-secondary); margin-bottom:20px;">拖动滑块为自己打分（1-100），实时查看与TA理想型的匹配程度</p>
+
+      {% set slider_dims = [
+        ('aesthetic', '审美共鸣力'),
+        ('cultural', '文化视野'),
+        ('self_expansion', '自我扩展力'),
+        ('attachment', '安全型依恋'),
+        ('growth_mindset', '成长型人格'),
+        ('emotional_connection', '情感联结力')
+      ] %}
+
+      {% for key, label in slider_dims %}
+      <div class="slider-group">
+        <label>
+          <span>{{ label }}</span>
+          <span class="slider-val" id="val-{{ key }}">50</span>
+        </label>
+        <input type="range" id="slider-{{ key }}" min="1" max="100" value="50"
+               oninput="document.getElementById('val-{{ key }}').textContent=this.value; updateMatch();">
+      </div>
+      {% endfor %}
+
+      <div class="match-result">
+        <div class="score" id="match-score">50%</div>
+        <div class="score-label">匹配度指数</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===================== Tab 3: 笔记一览 ===================== -->
+  <div class="tab-content" id="tab-3">
+    <div class="card">
+      <div class="card-title"><span class="icon">📋</span> 笔记一览</div>
+      <div class="search-bar">
+        <input type="text" class="search-input" id="noteSearch" placeholder="搜索笔记标题..." oninput="filterNotes()">
+        <div class="filter-btns" id="filterBtns">
+          <button class="filter-btn active" onclick="setFilter('all', this)">全部</button>
+          <button class="filter-btn" onclick="setFilter('normal', this)">图文</button>
+          <button class="filter-btn" onclick="setFilter('video', this)">视频</button>
+        </div>
+      </div>
+      <div id="notesList">
+        {% for note in notes | default([]) | sort(attribute='likes', reverse=True) %}
+        <div class="note-item" data-title="{{ note.title | default('') | lower }}" data-type="{{ note.type | default('normal') }}">
+          <span class="note-type">{{ '视频' if note.type == 'video' else '图文' }}</span>
+          <span class="note-title">{{ note.title | default('无标题') }}</span>
+          <span class="note-likes">♥ {{ note.likes | default(0) }}</span>
+        </div>
+        {% endfor %}
+        {% if not notes %}
+        <p style="color:var(--text-secondary); text-align:center; padding:20px;">暂无笔记数据</p>
+        {% endif %}
+      </div>
+    </div>
+  </div>
+
+  {% if has_strategy %}
+  <!-- ===================== Tab 4: 追求策略 ===================== -->
+  <div class="tab-content" id="tab-4">
+    <!-- 核心策略原则 -->
+    <div class="card">
+      <div class="card-title"><span class="icon">🎯</span> 核心策略原则</div>
+      <p style="font-size:15px; line-height:1.8;">{{ strategy.core_principle | default('真诚是最好的策略。在了解对方的基础上，展现真实的自己。') }}</p>
+    </div>
+
+    <!-- Do's & Don'ts -->
+    <div class="two-col">
+      <div class="do-list">
+        <h4>✅ 推荐做法</h4>
+        <ul>
+          {% for item in strategy.dos | default([]) %}
+          <li>{{ item }}</li>
+          {% endfor %}
+          {% if not strategy.dos %}
+          <li>暂无数据</li>
+          {% endif %}
+        </ul>
+      </div>
+      <div class="dont-list">
+        <h4>❌ 避免做法</h4>
+        <ul>
+          {% for item in strategy.donts | default([]) %}
+          <li>{{ item }}</li>
+          {% endfor %}
+          {% if not strategy.donts %}
+          <li>暂无数据</li>
+          {% endif %}
+        </ul>
+      </div>
+    </div>
+
+    <!-- 5阶段路线图 -->
+    <div class="card" style="margin-top:20px;">
+      <div class="card-title"><span class="icon">🗺️</span> 追求路线图</div>
+      <div class="timeline">
+        {% for phase in strategy.phases | default([]) %}
+        <div class="timeline-item">
+          <div class="phase-name">阶段{{ loop.index }}：{{ phase.name | default('') }}</div>
+          <div class="phase-duration">{{ phase.duration | default('') }}</div>
+          <div class="phase-actions">
+            {% if phase.actions is iterable and phase.actions is not string %}
+              <ul style="padding-left:18px;">
+              {% for action in phase.actions %}
+                <li>{{ action }}</li>
+              {% endfor %}
+              </ul>
+            {% else %}
+              {{ phase.actions | default('') }}
+            {% endif %}
+          </div>
+          {% if phase.branches %}
+          <div class="branch-cards">
+            {% if phase.branches.positive %}
+            <div class="branch-card branch-positive">
+              <strong>积极反馈：</strong>{{ phase.branches.positive }}
+            </div>
+            {% endif %}
+            {% if phase.branches.neutral %}
+            <div class="branch-card branch-neutral">
+              <strong>中性反馈：</strong>{{ phase.branches.neutral }}
+            </div>
+            {% endif %}
+            {% if phase.branches.negative %}
+            <div class="branch-card branch-negative">
+              <strong>消极反馈：</strong>{{ phase.branches.negative }}
+            </div>
+            {% endif %}
+          </div>
+          {% endif %}
+        </div>
+        {% endfor %}
+        {% if not strategy.phases %}
+        <p style="color:var(--text-secondary);">暂无路线图数据</p>
+        {% endif %}
+      </div>
+    </div>
+  </div>
+
+  <!-- ===================== Tab 5: 话术锦囊 ===================== -->
+  <div class="tab-content" id="tab-5">
+    <!-- 评论话术模板 -->
+    <div class="card">
+      <div class="card-title"><span class="icon">💬</span> 评论话术模板</div>
+      {% for tpl in strategy.comment_templates | default([]) %}
+      <div class="chat-template">
+        <div class="target-note">目标笔记：{{ tpl.target_note | default('通用') }}</div>
+        <div class="chat-text">{{ tpl.text | default('') }}</div>
+        <div class="chat-strategy">策略：{{ tpl.strategy | default('') }}</div>
+      </div>
+      {% endfor %}
+      {% if not strategy.comment_templates %}
+      <p style="color:var(--text-secondary); text-align:center; padding:16px;">暂无评论话术</p>
+      {% endif %}
+    </div>
+
+    <!-- 私信开场白 -->
+    <div class="card">
+      <div class="card-title"><span class="icon">📩</span> 私信开场白</div>
+      {% if strategy.dm_openers %}
+      <div class="sub-tabs">
+        {% for opener in strategy.dm_openers %}
+        <button class="sub-tab-btn {{ 'active' if loop.first }}" onclick="switchSubTab('dm', {{ loop.index0 }}, this)">版本{{ loop.index }}</button>
+        {% endfor %}
+      </div>
+      {% for opener in strategy.dm_openers %}
+      <div class="sub-tab-content dm-tab {{ 'active' if loop.first }}" id="dm-{{ loop.index0 }}">
+        <div class="chat-template">
+          <div class="chat-text">{{ opener.text | default(opener) }}</div>
+          {% if opener.strategy %}
+          <div class="chat-strategy">策略：{{ opener.strategy }}</div>
+          {% endif %}
+        </div>
+      </div>
+      {% endfor %}
+      {% else %}
+      <p style="color:var(--text-secondary); text-align:center; padding:16px;">暂无私信开场白</p>
+      {% endif %}
+    </div>
+
+    <!-- 转微信话术 -->
+    <div class="card">
+      <div class="card-title"><span class="icon">📱</span> 转微信话术</div>
+      {% if strategy.wechat_transition %}
+      {% for wt in strategy.wechat_transition %}
+      <div class="chat-template">
+        <div class="chat-text">{{ wt.text | default(wt) }}</div>
+        {% if wt.strategy %}
+        <div class="chat-strategy">策略：{{ wt.strategy }}</div>
+        {% endif %}
+      </div>
+      {% endfor %}
+      {% else %}
+      <p style="color:var(--text-secondary); text-align:center; padding:16px;">暂无转微信话术</p>
+      {% endif %}
+    </div>
+  </div>
+  {% endif %}
+
+  <!-- ===================== Tab 6/4: 方法论 ===================== -->
+  <div class="tab-content" id="tab-{{ 6 if has_strategy else 4 }}">
+    <div class="card">
+      <div class="card-title"><span class="icon">ℹ️</span> 方法论与声明</div>
+
+      <div class="method-section">
+        <h4>📊 数据采集报告</h4>
+        <div class="stats-grid" style="margin-bottom:16px;">
+          <div class="stat-item">
+            <div class="value">{{ meta.notes_count | default(notes | length) }}</div>
+            <div class="label">分析笔记数</div>
+          </div>
+          <div class="stat-item">
+            <div class="value">{{ meta.favorites_count | default(favorites.total | default(0)) }}</div>
+            <div class="label">分析收藏数</div>
+          </div>
+          <div class="stat-item">
+            <div class="value">{{ meta.analysis_time | default('N/A') }}</div>
+            <div class="label">分析耗时</div>
+          </div>
+          <div class="stat-item">
+            <div class="value">{{ meta.generated_at | default('N/A') }}</div>
+            <div class="label">生成时间</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="method-section">
+        <h4>🔬 分析方法</h4>
+        <ul>
+          <li>基于用户公开笔记内容、互动数据、收藏偏好等进行多维度综合分析</li>
+          <li>运用自然语言处理技术提取关键特征与情感倾向</li>
+          <li>结合心理学理论框架进行人格特质推断</li>
+          <li>使用大语言模型进行深度语义理解与画像生成</li>
+        </ul>
+      </div>
+
+      <div class="method-section">
+        <h4>📚 心理学理论引用</h4>
+        <ul>
+          <li><strong>Big Five 人格模型</strong> (Costa & McCrae, 1992) - 五大人格特质评估</li>
+          <li><strong>Byrne 相似-吸引理论</strong> (Byrne, 1971) - 态度相似性与人际吸引</li>
+          <li><strong>Watson 匹配假说</strong> (Watson et al., 2004) - 伴侣匹配度研究</li>
+          <li><strong>Aron 自我扩展模型</strong> (Aron & Aron, 1986) - 亲密关系中的自我成长</li>
+          <li><strong>Bowlby 依恋理论</strong> (Bowlby, 1969) - 依恋风格与关系模式</li>
+          <li><strong>Dweck 成长型思维</strong> (Dweck, 2006) - 固定vs成长型心智模式</li>
+        </ul>
+      </div>
+
+      <div class="method-section">
+        <h4>⚠️ 局限性声明</h4>
+        <ul>
+          <li>分析仅基于用户在小红书平台的公开行为数据，无法完全代表其真实人格</li>
+          <li>社交媒体上的自我呈现可能存在选择性展示，与真实自我存在偏差</li>
+          <li>AI 推断的心理特质具有不确定性，结果仅供参考，不构成心理学诊断</li>
+          <li>用户的行为模式可能随时间变化，分析结果具有时效性</li>
+          <li>收藏、点赞等互动行为的含义可能被过度解读</li>
+        </ul>
+      </div>
+
+      <div class="ethics-box">
+        <h4>🤝 伦理声明</h4>
+        <p>本报告旨在帮助您更好地了解他人，而非操控或欺骗。<strong>最好的追求策略永远是做真实的自己。</strong>
+        了解对方的兴趣与偏好，是为了找到真正的共同话题和连接点，而非伪装成对方喜欢的样子。
+        真诚、尊重、耐心是一切良好关系的基础。如果对方表现出不感兴趣，请尊重其意愿，优雅地退出。</p>
+      </div>
+
+      <div class="model-info">
+        <strong>AI 模型信息：</strong>{{ meta.model | default('未指定') }}
+        {% if meta.model_version %}| 版本：{{ meta.model_version }}{% endif %}
+        {% if meta.token_usage %}| Token 用量：{{ meta.token_usage }}{% endif %}
+      </div>
+    </div>
+  </div>
+
+</div>
+
+<!-- Footer -->
+<div class="footer">
+  小红书用户分析报告 | 生成于 {{ meta.generated_at | default('N/A') }} | 仅供参考，请勿用于非法用途
+</div>
+
+<script>
+// ==================== Tab Switching ====================
+function switchTab(index) {
+  document.querySelectorAll('.tab-content').forEach(el => el.classList.remove('active'));
+  document.querySelectorAll('.tab-btn').forEach(el => el.classList.remove('active'));
+  const tab = document.getElementById('tab-' + index);
+  if (tab) tab.classList.add('active');
+  document.querySelectorAll('.tab-btn')[index] && document.querySelectorAll('.tab-btn')[index].classList.add('active');
+  // Re-render charts when switching tabs (Chart.js needs visible canvas)
+  setTimeout(() => { window.dispatchEvent(new Event('resize')); }, 50);
+}
+
+// ==================== Sub Tab Switching ====================
+function switchSubTab(group, index, btn) {
+  document.querySelectorAll('.' + group + '-tab').forEach(el => el.classList.remove('active'));
+  btn.parentNode.querySelectorAll('.sub-tab-btn').forEach(el => el.classList.remove('active'));
+  const target = document.getElementById(group + '-' + index);
+  if (target) target.classList.add('active');
+  btn.classList.add('active');
+}
+
+// ==================== Notes Filter ====================
+let currentFilter = 'all';
+function setFilter(type, btn) {
+  currentFilter = type;
+  document.querySelectorAll('#filterBtns .filter-btn').forEach(el => el.classList.remove('active'));
+  btn.classList.add('active');
+  filterNotes();
+}
+function filterNotes() {
+  const query = document.getElementById('noteSearch').value.toLowerCase();
+  document.querySelectorAll('#notesList .note-item').forEach(el => {
+    const title = el.getAttribute('data-title');
+    const type = el.getAttribute('data-type');
+    const matchSearch = !query || title.indexOf(query) !== -1;
+    const matchFilter = currentFilter === 'all' || type === currentFilter;
+    el.style.display = (matchSearch && matchFilter) ? 'flex' : 'none';
+  });
+}
+
+// ==================== Match Calculator ====================
+function updateMatch() {
+  const dims = ['aesthetic', 'cultural', 'self_expansion', 'attachment', 'growth_mindset', 'emotional_connection'];
+  const idealScores = {{ analysis.dimensions.ideal_type.radar_scores | default({}) | tojson }};
+  let totalDiff = 0;
+  dims.forEach(function(d) {
+    const slider = document.getElementById('slider-' + d);
+    if (!slider) return;
+    const userScore = parseInt(slider.value);
+    const idealScore = idealScores[d] || 50;
+    totalDiff += Math.abs(userScore - idealScore);
+  });
+  const match = Math.max(0, 100 - totalDiff / dims.length);
+  const scoreEl = document.getElementById('match-score');
+  if (scoreEl) scoreEl.textContent = Math.round(match) + '%';
+}
+
+// ==================== Charts ====================
+document.addEventListener('DOMContentLoaded', function() {
+
+  // -- Radar: Overview (5 dimensions) --
+  const radarCtx = document.getElementById('radarOverview');
+  if (radarCtx) {
+    const radarScores = {{ analysis.dimensions.radar_scores | default({'openness': 50, 'independence': 50, 'romanticism': 50, 'social_influence': 50, 'life_quality': 50}) | tojson }};
+    new Chart(radarCtx, {
+      type: 'radar',
+      data: {
+        labels: ['开放性', '独立性', '浪漫感性', '社交影响力', '生活品质'],
+        datasets: [{
+          label: '人格画像',
+          data: [
+            radarScores.openness || 50,
+            radarScores.independence || 50,
+            radarScores.romanticism || 50,
+            radarScores.social_influence || 50,
+            radarScores.life_quality || 50
+          ],
+          backgroundColor: 'rgba(255, 36, 66, 0.15)',
+          borderColor: '#FF2442',
+          borderWidth: 2,
+          pointBackgroundColor: '#FF2442',
+          pointBorderColor: '#fff',
+          pointBorderWidth: 2,
+          pointRadius: 5
+        }]
+      },
+      options: {
+        responsive: true,
+        scales: {
+          r: {
+            beginAtZero: true,
+            max: 100,
+            ticks: { stepSize: 20, font: { size: 11 } },
+            grid: { color: 'rgba(0,0,0,0.06)' },
+            pointLabels: { font: { size: 13, weight: '600' } }
+          }
+        },
+        plugins: { legend: { display: false } }
+      }
+    });
+  }
+
+  // -- Bar: Big Five --
+  const bigFiveCtx = document.getElementById('bigFiveChart');
+  if (bigFiveCtx) {
+    const bigFive = {{ analysis.dimensions.big_five | default({'openness': 50, 'conscientiousness': 50, 'extraversion': 50, 'agreeableness': 50, 'neuroticism': 50}) | tojson }};
+    new Chart(bigFiveCtx, {
+      type: 'bar',
+      data: {
+        labels: ['开放性', '尽责性', '外向性', '宜人性', '神经质'],
+        datasets: [{
+          label: 'Big Five 分数',
+          data: [
+            bigFive.openness || 50,
+            bigFive.conscientiousness || 50,
+            bigFive.extraversion || 50,
+            bigFive.agreeableness || 50,
+            bigFive.neuroticism || 50
+          ],
+          backgroundColor: [
+            'rgba(255, 36, 66, 0.8)',
+            'rgba(255, 107, 129, 0.8)',
+            'rgba(255, 159, 67, 0.8)',
+            'rgba(34, 197, 94, 0.8)',
+            'rgba(99, 102, 241, 0.8)'
+          ],
+          borderRadius: 8,
+          barThickness: 40
+        }]
+      },
+      options: {
+        responsive: true,
+        scales: {
+          y: { beginAtZero: true, max: 100, ticks: { stepSize: 20 } },
+          x: { grid: { display: false } }
+        },
+        plugins: { legend: { display: false } }
+      }
+    });
+  }
+
+  // -- Doughnut: Favorites --
+  const favCtx = document.getElementById('favoritesChart');
+  if (favCtx) {
+    const favData = {{ favorites.categories | default({}) | tojson }};
+    const labels = Object.keys(favData);
+    const values = Object.values(favData);
+    if (labels.length > 0) {
+      const colors = ['#FF2442', '#ff6b81', '#ff9f43', '#22c55e', '#6366f1', '#ec4899', '#14b8a6', '#f59e0b', '#8b5cf6', '#06b6d4'];
+      new Chart(favCtx, {
+        type: 'doughnut',
+        data: {
+          labels: labels,
+          datasets: [{
+            data: values,
+            backgroundColor: colors.slice(0, labels.length),
+            borderWidth: 2,
+            borderColor: '#fff'
+          }]
+        },
+        options: {
+          responsive: true,
+          plugins: {
+            legend: { position: 'bottom', labels: { padding: 16, font: { size: 12 } } }
+          }
+        }
+      });
+    }
+  }
+
+  // -- Radar: Ideal Type (6 dimensions) --
+  const idealCtx = document.getElementById('idealRadar');
+  if (idealCtx) {
+    const idealScores = {{ analysis.dimensions.ideal_type.radar_scores | default({'aesthetic': 50, 'cultural': 50, 'self_expansion': 50, 'attachment': 50, 'growth_mindset': 50, 'emotional_connection': 50}) | tojson }};
+    new Chart(idealCtx, {
+      type: 'radar',
+      data: {
+        labels: ['审美共鸣力', '文化视野', '自我扩展力', '安全型依恋', '成长型人格', '情感联结力'],
+        datasets: [{
+          label: '理想型画像',
+          data: [
+            idealScores.aesthetic || 50,
+            idealScores.cultural || 50,
+            idealScores.self_expansion || 50,
+            idealScores.attachment || 50,
+            idealScores.growth_mindset || 50,
+            idealScores.emotional_connection || 50
+          ],
+          backgroundColor: 'rgba(139, 92, 246, 0.15)',
+          borderColor: '#8b5cf6',
+          borderWidth: 2,
+          pointBackgroundColor: '#8b5cf6',
+          pointBorderColor: '#fff',
+          pointBorderWidth: 2,
+          pointRadius: 5
+        }]
+      },
+      options: {
+        responsive: true,
+        scales: {
+          r: {
+            beginAtZero: true,
+            max: 100,
+            ticks: { stepSize: 20, font: { size: 11 } },
+            grid: { color: 'rgba(0,0,0,0.06)' },
+            pointLabels: { font: { size: 13, weight: '600' } }
+          }
+        },
+        plugins: { legend: { display: false } }
+      }
+    });
+  }
+
+  // Initialize match score
+  updateMatch();
+});
+</script>
+
+</body>
+</html>

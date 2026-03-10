@@ -1,0 +1,27 @@
+# 模型配置 - 换模型只改这里
+# 支持: gpt-4o, claude-sonnet-4-6, gemini/gemini-2.0-flash, ollama/llava 等
+model: "gpt-4o"
+
+# API Keys (也可通过环境变量设置: OPENAI_API_KEY, ANTHROPIC_API_KEY, GEMINI_API_KEY)
+# openai_api_key: "sk-xxx"
+# anthropic_api_key: "sk-ant-xxx"
+# gemini_api_key: "xxx"
+
+# 采集配置
+scraper:
+  headless: false          # false=有浏览器窗口(方便登录), true=无头模式
+  scroll_delay_ms: 400     # 滚动间隔(ms)
+  scroll_step_px: 500      # 每次滚动像素
+  max_scroll_rounds: 500   # 最大滚动次数
+  stale_threshold: 20      # 连续N次无新内容判定到底
+  sample_deep_read: 4      # 精读笔记数量
+  screenshot_quality: 80   # 截图质量(1-100)
+
+# 分析配置
+analyzer:
+  max_tokens: 4096
+  temperature: 0.7
+
+# 输出配置
+output:
+  dir: "outputs"
